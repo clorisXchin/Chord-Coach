@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Coach</title>
+<meta name="claude:search" content="A piano practice app that turns an mp3 or MIDI file into falling notes on an on-screen keyboard, with the chords named and explained. You pick full or simple chords, slow it down to half or three-quarter speed, and follow finger numbers step by step. Similar to Synthesia-style piano tutorials with a chord-learning sidebar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f2ec,#0f1117);--panel:light-dark(#ffffff,#181b24);--ink:light-dark(#171a22,#eceef4);--muted:light-dark(#5b6170,#a2a8b8);
+--line:light-dark(#dedad0,#2a2f3c);--stage:#12141c;--ivory:#f7f4ec;--lh:#3d9bff;--rh:#ff6a3d;--accent:#ff6a3d;--good:#21a67a;--warn:#d99a1e;--chip:light-dark(#efece4,#222633)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;min-height:40px}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+a{color:inherit}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--stage);color:var(--ivory);flex-wrap:wrap}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+header h1 svg{flex:none}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav a{color:var(--ivory);text-decoration:none;padding:8px 12px;border-radius:8px;opacity:.8}
+nav a.cur{background:#ffffff1f;opacity:1}
+main{max-width:1400px;margin:0 auto;padding:16px}
+.view{display:none}.view.cur{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.grp>span{font-size:13px;color:var(--muted);margin-right:2px}
+.songhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:4px 0 10px}
+.songhead h2{font-size:28px;line-height:1.1;margin:0}
+.songhead .meta{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+@media(max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
+.stagewrap{background:var(--stage);border-radius:14px;overflow:hidden;position:relative}
+canvas{display:block;width:100%;touch-action:none}
+#stage{height:min(62vh,560px)}
+@media(max-width:600px){#stage{height:min(52vh,420px)}}
+.overlay{position:absolute;top:12px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+.overlay .msg{background:#000a;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600}
+.transport{display:flex;gap:8px;align-items:center;padding:10px;background:#1b1e29;color:var(--ivory);flex-wrap:wrap}
+.transport button{background:#262a37;border-color:#343949;color:var(--ivory)}
+.transport button.on{background:var(--ivory);color:#111}
+.transport button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#seek{flex:1 1 160px;accent-color:var(--accent);min-height:30px}
+#score{font-weight:600;font-variant-numeric:tabular-nums;background:#262a37;border-radius:8px;padding:6px 10px}
+#time{font-variant-numeric:tabular-nums;font-size:14px;opacity:.85;min-width:92px;text-align:right}
+.timeline{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 6px;scroll-snap-type:x proximity}
+.timeline button{flex:none;min-width:58px;padding:6px 10px;border-radius:8px;background:var(--chip);border:1px solid transparent;font-weight:600;scroll-snap-align:start;text-align:left;line-height:1.15}
+.timeline button small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.timeline button.now{border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 2px var(--accent) inset}
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h3{margin:0 0 8px;font-size:15px;color:var(--muted);font-weight:600}
+.big{font-size:44px;font-weight:700;line-height:1}
+.rn{font-size:18px;color:var(--muted);margin-left:8px;font-weight:600}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0 4px}
+.t1{background:#21a67a22;color:light-dark(#137352,#5fd3a8)}.t2{background:#3d9bff22;color:light-dark(#1b5fae,#8cc4ff)}.t3{background:#d99a1e26;color:light-dark(#8a5c00,#f2c25c)}.t4{background:#ff6a3d22;color:light-dark(#b23d14,#ff9d7d)}
+.why{margin:6px 0 10px}
+.notes{color:var(--muted);font-size:14px}
+.mini{width:100%;height:auto;margin-top:6px}
+.list{display:flex;flex-direction:column;gap:6px;max-height:330px;overflow:auto}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--chip);border:0;text-align:left;width:100%;min-height:40px}
+.row b{min-width:58px}.row .bar2{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.row .bar2 i{display:block;height:100%;background:var(--accent)}
+.row .badge{margin:0;font-size:12px}
+.prog{font-size:14px;margin:6px 0}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;background:var(--panel)}
+.drop.hover{border-color:var(--accent)}
+.empty{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:center}
+@media(max-width:800px){.empty{grid-template-columns:minmax(0,1fr)}}
+.empty h2{font-size:40px;line-height:1.05;margin:0 0 12px}
+.empty p{font-size:17px;max-width:60ch}
+.hero{background:var(--stage);border-radius:16px;padding:16px}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal.open{display:flex}
+.modal .box{background:var(--panel);border-radius:16px;padding:22px;width:min(460px,100%)}
+.pbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:12px 0}
+.pbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.song{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.song h3{margin:0;font-size:18px}
+.song .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.help{max-width:820px}
+.help h2{font-size:34px;line-height:1.1;margin:8px 0 12px}
+.help h3{font-size:20px;margin:24px 0 6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.steps div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.steps b{display:block;font-size:17px;margin-bottom:4px}
+table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:14px;color:var(--muted)}
+.scroll{overflow-x:auto}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;display:none;max-width:90vw}
+.small{font-size:13px;color:var(--muted)}
+select{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 10px;min-height:40px}
+.fix{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:600px){table{font-size:13px}.songhead h2{font-size:22px}.big{font-size:36px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1><svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><rect x="0" y="0" width="30" height="22" rx="4" fill="#f7f4ec"/><rect x="5" y="0" width="4" height="13" fill="#12141c"/><rect x="12" y="0" width="4" height="13" fill="#12141c"/><rect x="21" y="0" width="4" height="13" fill="#ff6a3d"/></svg>Chord Coach</h1>
+  <nav>
+    <a href="#practice" data-view="practice" class="cur">Practice</a>
+    <a href="#songs" data-view="songs">My songs</a>
+    <a href="#convert" data-view="convert">mp3 to MIDI guide</a>
+  </nav>
+</header>
+<main>
+  <section id="v-practice" class="view cur">
+    <div id="emptyState" class="empty">
+      <div>
+        <h2>Learn the chords of any song on your keyboard</h2>
+        <p>Drop in an mp3 or a MIDI file. Chord Coach finds the chords, shows them falling onto your keyboard, and explains each one.</p>
+        <div id="drop" class="drop">
+          <p><b>Drop an mp3 or MIDI file here</b></p>
+          <p class="small">mp3: you get the chords. MIDI: you get the chords and the melody, with the most accurate results. Everything runs on your own computer, so it costs nothing and the song never leaves your browser.</p>
+          <label><input id="file" type="file" accept=".mp3,.wav,.m4a,.ogg,.mid,.midi,audio/*,audio/midi" hidden><span class="primary" style="display:inline-block;background:var(--accent);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;cursor:pointer">Choose a file</span></label>
+          <button id="demoBtn" style="margin-left:8px">Try a demo song</button>
+        </div>
+      </div>
+      <div class="hero"><canvas id="heroCanvas" height="300" aria-label="Falling notes landing on a keyboard"></canvas></div>
+    </div>
+
+    <div id="songView" hidden>
+      <div class="songhead"><h2 id="songTitle">Song</h2><span class="meta" id="songMeta"></span><button id="newSongBtn" style="margin-left:auto">Open another song</button></div>
+      <div class="bar">
+        <div class="grp" role="group" aria-label="Level"><span>Level</span><button data-level="full" class="on">Full chords</button><button data-level="simple">Simple chords</button></div>
+        <div class="grp" role="group" aria-label="Hands"><span>Show</span><button data-show="both" class="on">Melody + chords</button><button data-show="chords">Chords only</button></div>
+        <div class="grp" role="group" aria-label="Speed"><span>Speed</span><button data-speed="0.5">0.5x</button><button data-speed="0.75">0.75x</button><button data-speed="1" class="on">1x</button></div>
+        <div class="grp" role="group" aria-label="You play"><span>You play</span><button data-mine="none" class="on">Nothing (listen)</button><button data-mine="L">Chords</button><button data-mine="R">Melody</button><button data-mine="both">Both</button></div>
+        <div class="grp"><span>Keyboard</span><select id="kbSize" aria-label="Keyboard size"><option value="49">49 keys</option><option value="61" selected>61 keys</option><option value="76">76 keys</option><option value="88">88 keys</option></select></div>
+        <div class="grp" id="soundGrp"><span>Sound</span><select id="soundSel" aria-label="Sound"><option value="piano">Piano</option><option value="orig">Original song</option><option value="both">Both</option><option value="off">Silent</option></select></div>
+      </div>
+      <div class="layout">
+        <div>
+          <div class="stagewrap">
+            <canvas id="stage" aria-label="Falling notes and keyboard"></canvas>
+            <div class="overlay" id="stageMsg" hidden><div class="msg" id="stageMsgText"></div></div>
+            <div class="transport">
+              <button id="playBtn" class="primary">▶ Play song</button>
+              <button id="restartBtn" aria-label="Back to start">Restart</button>
+              <button id="stepBtn" title="Waits for you to play each chord or note">Step mode</button>
+              <button id="nextBtn" hidden>Next step</button>
+              <button id="loopBtn" title="Repeat the chord you're on">Loop this chord</button>
+              <input id="seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Position in song">
+              <span id="time">0:00 / 0:00</span>
+              <span id="score" hidden></span>
+            </div>
+          </div>
+          <div class="timeline" id="timeline" aria-label="Chords in order"></div>
+          <p class="small" id="mp3Note" hidden>This song came from an mp3, so it shows the chords only. For the melody too, <a href="#convert">convert it to MIDI</a> and upload the .mid.</p>
+          <p class="small" id="midiStatus">Tip: click a chord above to jump there. Connect a USB keyboard to check your playing in Step mode.</p>
+        </div>
+        <aside>
+          <div class="card" id="chordCard">
+            <h3>Chord now</h3>
+            <div><span class="big" id="cName">–</span><span class="rn" id="cRn"></span></div>
+            <span class="badge" id="cBadge"></span>
+            <p class="why" id="cWhy"></p>
+            <div class="notes" id="cNotes"></div>
+            <svg class="mini" id="cKeys" viewBox="0 0 280 70" role="img" aria-label="Keys of this chord"></svg>
+            <div class="small" id="cFingers"></div>
+            <details style="margin-top:8px"><summary class="small">Chord looks wrong? Fix it</summary>
+              <div class="fix"><select id="fixRoot" aria-label="Root"></select><select id="fixQ" aria-label="Chord type"></select><button id="fixBtn">Save fix</button></div>
+            </details>
+          </div>
+          <div class="card"><h3>Chords in this song</h3><div class="list" id="chordList"></div></div>
+          <div class="card"><h3>Famous patterns found</h3><div id="progList" class="small"></div></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-songs" class="view">
+    <div class="songhead"><h2>My songs</h2><span class="meta" id="storeWhere"></span></div>
+    <div id="songList" class="songs"></div>
+    <p class="small" id="songsEmpty" hidden>No saved songs yet. Open a song on the Practice page and it's saved here automatically.</p>
+  </section>
+
+  <section id="v-convert" class="view help">
+    <h2>How to turn an mp3 into MIDI</h2>
+    <p>A MIDI file is a list of notes, not a recording. Chord Coach reads chords from MIDI almost perfectly, so if an mp3 gives messy chords, converting it to MIDI first (or finding a ready-made MIDI) usually helps.</p>
+    <div class="steps">
+      <div><b>1. Just want the chords?</b>Upload the mp3 on the Practice page. Chord Coach listens for the chords inside your browser in a few seconds. No conversion needed.</div>
+      <div><b>2. Want the melody too? Convert it</b>Open <a href="https://basicpitch.spotify.com" target="_blank" rel="noopener">basicpitch.spotify.com</a> (free, by Spotify), drop your mp3, wait for it to finish, then press "Download MIDI".</div>
+      <div><b>3. Bring the .mid back here</b>Upload the .mid on the Practice page. You get the melody, the chords and finger numbers. MIDI files of songs you find online work too.</div>
+    </div>
+    <h3>Free and paid converters compared</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th>Cost</th><th>Best for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://basicpitch.spotify.com" target="_blank" rel="noopener">Basic Pitch (Spotify)</a></td><td>Free</td><td>Any instrument, one at a time. Gives a .mid file.</td></tr>
+        <tr><td><a href="https://www.songscription.ai/song-to-piano" target="_blank" rel="noopener">Songscription</a></td><td>Free for 30-second clips</td><td>Full songs turned into piano arrangements and sheet music.</td></tr>
+        <tr><td><a href="https://github.com/Anjok07/ultimatevocalremovergui" target="_blank" rel="noopener">Ultimate Vocal Remover</a></td><td>Free desktop app</td><td>Removing vocals and drums first, so the converter hears the piano and chords clearly.</td></tr>
+        <tr><td><a href="https://chordify.net" target="_blank" rel="noopener">Chordify</a></td><td>Free to view, paid extras</td><td>Checking chord names against a second opinion.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Tips for the most accurate chords</h3>
+    <ul>
+      <li>Piano or guitar covers convert better than full band recordings with heavy drums.</li>
+      <li>If the singing is loud, remove the vocals first (step 2 in the table above), then upload the instrumental.</li>
+      <li>If one chord is still wrong, open it in the sidebar and use "Fix it". Your fix is saved with the song.</li>
+      <li>Use the songs you own or have the right to use, and keep them private.</li>
+    </ul>
+  </section>
+</main>
+
+<div class="modal" id="busy" role="dialog" aria-modal="true" aria-labelledby="busyTitle">
+  <div class="box">
+    <h3 id="busyTitle" style="margin:0 0 4px">Working on your song</h3>
+    <div id="busyStage" class="small">Starting…</div>
+    <div class="pbar"><i id="busyBar"></i></div>
+    <p class="small">Your song is analysed on your computer. This takes a few seconds.</p>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
